@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worms Ultimate Mayhem – AI Camera + Homing Missile Fix</title>
+<style>
+:root{color-scheme:light dark;font:16px/1.6 system-ui,sans-serif}body{max-width:700px;margin:40px auto;padding:0 20px}h1{line-height:1.2}label,button{display:block;margin:16px 0}button{font:inherit;padding:10px 20px;cursor:pointer}#status{padding:12px;border:1px solid #888;border-radius:5px;overflow-wrap:anywhere}code{overflow-wrap:anywhere}
+</style></head><body>
+<h1>Worms Ultimate Mayhem – AI Camera + Homing Missile Fix</h1>
+<p>Community patch v1.1. Fixes the AI homing missile aiming bug and enables normal camera rotation during local AI turns. Both fixes have been confirmed working in-game by the patch author.</p>
+<ol><li>Close the game and back up your existing <code>WormsMayhem.exe</code>.</li><li>Select your original or homing-patched executable below.</li><li>Download the patched executable and put it in the game folder, replacing the original only after backing it up.</li></ol>
+<label for="source">Select your original or homing-patched game executable:</label>
+<input id="source" type="file" accept=".exe,application/octet-stream">
+<button id="patch">Verify and download patched EXE</button>
+<p id="status" role="status" aria-live="polite">Waiting for a file.</p>
+<p>This page works offline. It does not upload your file, connect to a server, or change your original file. Unsupported executable versions are rejected.</p>
+<script>
+"use strict";
+const ORIGINAL = "c0446a69b632161c9d2b65fe2f46e613c8b2068b351d3e8bb25307f9c270a68d";
+const HOMING = "d58c8409c52725e66b9ed197fde936d4570de81765268b8a63b84f3e132a6e17";
+const PATCHED = "e51545077bbb4d9b1d55eb419fba28358554401dc6d0a8209347432120fb3201";
+const originalEdits = [
+  [
+    376,
+    "90265800",
+    "49df5700"
+  ],
+  [
+    544,
+    "0c324100",
+    "82324100"
+  ],
+  [
+    1167013,
+    "8db510020000",
+    "e886672f0090"
+  ],
+  [
+    4273712,
+    "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "8db5100200009c50515283bdb802000000753a83bdb402000000753183bdbc020000ff75288b0dbc9a950085c9741e837920007418e8d6f0c9ff84c0740fe85dfccbff84c074068db5540100005a59589dc3"
+  ],
+  [
+    704724,
+    "8a86d3010000",
+    "e83775360090"
+  ],
+  [
+    4273680,
+    "000000000000000000000000000000000000",
+    "8a86d3010000803d08ec90000d7502b001c3"
+  ]
+];
+const homingEdits = [
+  [
+    376,
+    "a5ea5700",
+    "49df5700"
+  ],
+  [
+    544,
+    "22324100",
+    "82324100"
+  ],
+  [
+    1167013,
+    "8db510020000",
+    "e886672f0090"
+  ],
+  [
+    4273712,
+    "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "8db5100200009c50515283bdb802000000753a83bdb402000000753183bdbc020000ff75288b0dbc9a950085c9741e837920007418e8d6f0c9ff84c0740fe85dfccbff84c074068db5540100005a59589dc3"
+  ]
+];
+function hex(bytes) {
+  return Array.from(bytes, b => b.toString(16).padStart(2,"0")).join("");
+}
+function fromHex(s) {
+  return Uint8Array.from(s.match(/../g), x => parseInt(x,16));
+}
+async function sha256(bytes) {
+  if (!globalThis.crypto?.subtle) throw new Error("SHA-256 unavailable. Open the extracted HTML file in a recent Chrome, Edge or Firefox browser.");
+  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+}
+async function patchExecutable(input) {
+  if (input.length !== 5713408) throw new Error("Unsupported executable size. No changes made.");
+  const hash = await sha256(input);
+  if(hash === PATCHED) throw new Error("This executable already has both fixes. No changes needed.");
+  if(hash !== ORIGINAL && hash !== HOMING) throw new Error("Unsupported executable version. No changes made. SHA-256: "+hash);
+  const bytes = new Uint8Array(input);
+  for(const [offset, expected, replacement] of (hash === ORIGINAL ? originalEdits : homingEdits)) {
+    const old = fromHex(expected), next = fromHex(replacement);
+    if(old.length !== next.length || hex(bytes.subarray(offset,offset+old.length)) !== expected) throw new Error("Patch validation failed.");
+    bytes.set(next,offset);
+  }
+  if(await sha256(bytes) !== PATCHED) throw new Error("Output verification failed. No file downloaded.");
+  return bytes;
+}
+const button = document.getElementById("patch");
+const status = document.getElementById("status");
+button.addEventListener("click", async () => {
+  const file = document.getElementById("source").files[0];
+  if (!file) { status.textContent="Choose the WormsMayhem.exe first.";return; }
+  button.disabled=true;
+  try {
+    status.textContent="Checking executable...";
+    const bytes = await patchExecutable(new Uint8Array(await file.arrayBuffer()));
+    const url = URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
+    const link = document.createElement("a");
+    link.href=url;link.download="WormsMayhem.exe";
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url),30000);
+    status.textContent="Verified! Patched executable download requested. Back up your original before replacing it.";
+  } catch (error) { status.textContent=error.message; }
+  finally { button.disabled=false; }
+});
+</script>
+</body></html>
